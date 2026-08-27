@@ -1,0 +1,26 @@
+.DS_Store
+build/
+results/
+cmake-build-*/
+.idea/
+.vscode/
+
+# neBEM working directory (regenerated on every solve)
+neBEMOut/
+
+# neBEM → ComponentGrid sampled-field cache.  A double-THGEM cell spans a much
+# taller z range than the single-plate sibling and needs one map per readout
+# electrode on top of the transport field, so these run to tens of MB each —
+# too large to commit.  They regenerate automatically when missing.
+field_cache/
+
+# Magboltz property sidecar (rewritten on every run; lives next to the .gas in gas/)
+*_props.csv
+
+# ROOT outputs
+*.root
+
+# Python bytecode
+**/__pycache__/
+*.pyc
+*.pyo
