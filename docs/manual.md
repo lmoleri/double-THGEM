@@ -107,7 +107,7 @@ scaled correctly by this trick — the event-to-event spread you see is that of 
 |---|---|
 | `PlateConfig` / `GeometryConfig` / `FieldConfig` / `ReadoutConfig` / … | the JSON schema as structs, every field with a default |
 | `FormatNumber`, `Mean`, `Rms`, `Sem`, JSON readers | utilities |
-| `ParseCli` | `--config`, `--out`, `--run-name`, `--distance`, `--field-only` |
+| `ParseCli` | `--config`, `--out`, `--run-name`, `--distance`, `--field-only` (`simulation.n_events: 0` is the config-side equivalent; `main` ORs the two into one `fieldOnly`) |
 | `ReadPlate`, `LoadConfig` | parse + validate; resolve `thgem2` defaults from `thgem1` and the readout list |
 | `SetupGas`, `ExportGasProps` | Magboltz table (cached by derived filename) + the `_props.csv` sidecar the GUI plots |
 | `PlateGeom`, `MspGeom`, `MspDetector` | the geometry: z stack, derived potentials, solids, neBEM setup, the analytic `InGas` test |
@@ -176,6 +176,10 @@ first plate's axis runs through its dielectric; sampling the "hole field" there 
 **2. Field beyond the gas table.** The peak |E| in each hole and at the wire surface (a Sauli
 capacitance estimate) are compared against `gas.e_field_max_vcm`. Beyond the table, transport is
 extrapolated.
+
+All three run before transport, which is the point of a **field-only** run — `--field-only`, or
+`simulation.n_events: 0` in the config. Both stop after the maps are dumped, so you can iterate on a
+geometry against these three checks without paying for a single avalanche.
 
 **3. Too short a time window.** `EstimateTransitTimeNs` integrates `dz / v_drift(|E|)` down the
 stack. If `simulation.time_window_ns` is shorter, every primary released high in the drift gap ends

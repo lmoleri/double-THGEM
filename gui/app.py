@@ -663,7 +663,15 @@ class ConfigPanel(QScrollArea):
         sim_box  = QGroupBox("Simulation")
         sim_form = self._left_form_layout(sim_box)
 
-        self.n_events    = self._spin(1, 100000, 1000)
+        self.n_events    = self._spin(0, 100000, 1000)
+        self.n_events.setSpecialValueText("0  (field only)")
+        self.n_events.setToolTip(
+            "Events per source point.\n"
+            "0 = field only: solve the field, sample it and every read-out electrode's\n"
+            "weighting field onto the grid, dump the maps and stop before any transport.\n"
+            "The cheap way to check a new geometry — the field solve is the expensive part,\n"
+            "and the E-Field / Weighting Field tabs are populated either way."
+        )
         self.max_aval    = self._spin(1000, 10000000, 500000)
         self.time_window = self._dspin(10.0, 100000.0, 10.0, 1, 300.0)
         self.time_step   = self._dspin(0.1, 10.0, 0.1, 2, 0.5)
@@ -1188,7 +1196,7 @@ class ResultsPanel(QTabWidget):
         self.table.setAlternatingRowColors(True)
         _sum_vbox.addWidget(self.table)
 
-        self.addTab(_sum_widget, "Summary")
+        self._tab_summary = self.addTab(_sum_widget, "Summary")
         self.summary_export_btn.clicked.connect(self._on_summary_export_csv)
 
         # ── Plots tab: 2×3 matplotlib figure ─────────────────────────────
@@ -1538,7 +1546,7 @@ class ResultsPanel(QTabWidget):
 
         self._field_maps = None   # cached ROOT objects from load_field_maps
         self._field_geom  = None   # run_config.json "derived" block of the loaded run
-        self.addTab(efield_widget, "E-Field")
+        self._tab_efield = self.addTab(efield_widget, "E-Field")
 
         # ── Weighting Field tab (true neBEM Shockley–Ramo field per electrode) ──
         wfield_widget = QWidget()
@@ -3510,7 +3518,9 @@ class MainWindow(QMainWindow):
             v1 = int(fl.get("delta_v_thgem1_V", 0))
             v2 = int(fl.get("delta_v_thgem2_V", 0))
             n  = cfg.get("simulation", {}).get("n_events", 0)
-            subdir = f"{date_pfx}__dV{v1}-{v2}V__n{n}"
+            # n_events 0 is a field-only run; "__field" reads better than "__n0".
+            suffix = "field" if n == 0 else f"n{n}"
+            subdir = f"{date_pfx}__dV{v1}-{v2}V__{suffix}"
 
         self.results_panel.clear_log()
         self.results_panel.setCurrentIndex(0)   # show Log tab while running
@@ -3551,14 +3561,28 @@ class MainWindow(QMainWindow):
         csv_path  = str(Path(run_dir) / "summary.csv")
         root_path = str(Path(run_dir) / "msp_sim.root")
 
-        self.results_panel.populate_table(csv_path)
-        self.results_panel.draw_plots(csv_path)
+        # A field-only run (n_events = 0, or --field-only from outside the GUI)
+        # transports nothing, so there is no summary.csv and no per-event data.
+        # Asking for it anyway would just log a read error and leave the user on
+        # an empty Summary tab; go straight to what the run did produce.
+        field_only = (self.config_panel.n_events.value() == 0
+                      or not Path(csv_path).exists())
+
+        if not field_only:
+            self.results_panel.populate_table(csv_path)
+            self.results_panel.draw_plots(csv_path)
         self.results_panel.load_waveform_data(root_path)
         self.results_panel.load_track_data(root_path, run_dir)
         self.results_panel.load_field_maps(root_path)
         self.results_panel.load_weighting_maps(root_path)
         self._try_load_gas_props()
-        self.results_panel.setCurrentIndex(1)   # switch to Summary tab
+        if field_only:
+            self.results_panel.append_log(
+                "[GUI] Field-only run: no events were transported, so the Summary, "
+                "Plots, Waveforms, Integrals and 3D Tracks tabs stay empty.")
+        self.results_panel.setCurrentIndex(
+            self.results_panel._tab_efield if field_only
+            else self.results_panel._tab_summary)
         self.results_panel._save_plots_root(run_dir)
 
     def _try_load_gas_props(self):

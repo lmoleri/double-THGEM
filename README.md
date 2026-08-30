@@ -240,9 +240,21 @@ resolve (the GUI does this for you).
 CLI: `--config <path>`, `--out <dir>`, `--run-name <name>`, `--distance <mm>`, `--field-only`,
 `--help`.
 
+### Field-only runs
+
 **`--field-only`** solves the field, samples it, dumps the field and weighting maps, and exits before
 any transport. It is the cheap way to validate a new geometry — the field solve is the expensive part
 and a bad one is the failure that costs the most time to diagnose downstream.
+
+Setting **`simulation.n_events: 0`** in the config does exactly the same thing, which is how the GUI
+asks for it: set Events to 0 (the spinbox shows `0  (field only)`) and press Run. Either way the
+field *and* every read-out electrode's weighting map are produced, so the E-Field and Weighting Field
+tabs are populated; only the transport is skipped. The run directory then holds `msp_sim.root` and
+`run_config.json` but no `summary.csv` and no `dist_*` directories, and the auto-generated folder
+name ends in `__field` rather than `__n<N>`. The GUI notices and opens the E-Field tab.
+
+Use the flag to field-check a config without editing it, and the config key when field-only *is* the
+run you mean.
 
 ```bash
 ctest --test-dir build          # smoke_msp_sim, runs from the project root
@@ -257,7 +269,7 @@ ctest --test-dir build          # smoke_msp_sim, runs from the project root
 | `readout` | `electrodes` (list of ids; `null` → the collecting electrode alone) |
 | `source` | `energy_keV`, `source_distances_mm` (height above THGEM 1's top copper; `null` = random over the drift gap), `x_positions_cm` (`null` = random over the cell; a fixed `x` pins `y` to THGEM 1's hole row) |
 | `gas` | Magboltz mixture, temperature, pressure, Penning, field grid |
-| `simulation` | `n_events`, `max_avalanche_size`, `time_window_ns`, `time_step_ns`, `enable_ion_drift` (default off), `store_drift_lines`, `ion_max_step_um`, `ion_time_window_ns`, `max_ions_drifted`, `random_seed` |
+| `simulation` | `n_events` (**0 = field only**, see above), `max_avalanche_size`, `time_window_ns`, `time_step_ns`, `enable_ion_drift` (default off), `store_drift_lines`, `ion_max_step_um`, `ion_time_window_ns`, `max_ions_drifted`, `random_seed` |
 | `amplifier` | `enable`, `gain_db`, `input_impedance_ohm`, `bandwidth_high_hz`, `output_sample_ns` |
 
 Every `thgem2` key defaults to the corresponding `thgem1` value, so an omitted or partial `thgem2`
