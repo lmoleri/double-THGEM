@@ -1,21 +1,26 @@
 {
   "geometry": {
-    "hole_pitch_um": 800.0,
+    "hole_pitch_um": 1000.0,
     "wire_diameter_um": 50.0,
     "holes_per_wire": 1,
     "wire_between_holes": false,
     "drift_gap_mm": 3.0,
-    "transfer_gap_mm": 2.0,
+    "transfer_gap_mm": 0.24,
     "induction_gap_mm": 2.0,
-    "anode_enabled": true,
+    "anode_enabled": false,
     "thgem1": {
-      "hole_diameter_um": 400.0,
+      "hole_diameter_um": 500.0,
       "plate_thickness_um": 400.0,
       "copper_thickness_um": 35.0,
-      "rim_um": 0.0,
+      "rim_um": 100.0,
       "dielectric_material": "fr4"
     },
     "thgem2": {
+      "hole_diameter_um": 500.0,
+      "plate_thickness_um": 400.0,
+      "copper_thickness_um": 35.0,
+      "rim_um": 100.0,
+      "dielectric_material": "fr4",
       "offset_x_um": 0.0,
       "offset_y_um": 0.0
     },
@@ -29,14 +34,16 @@
     "grid_nz": 221
   },
   "fields": {
-    "e_drift_kvcm": 0.5,
-    "delta_v_thgem1_V": 1200.0,
+    "e_drift_kvcm": 0.0,
+    "delta_v_thgem1_V": 1000.0,
     "e_transfer_kvcm": 1.0,
-    "delta_v_thgem2_V": 1200.0,
+    "delta_v_thgem2_V": 1000.0,
     "e_induction_kvcm": 2.0
   },
   "readout": {
-    "electrodes": null
+    "electrodes": [
+      "thgem2_bottom"
+    ]
   },
   "source": {
     "energy_keV": 5.9,
@@ -62,7 +69,7 @@
     "e_field_max_vcm": 400000.0
   },
   "simulation": {
-    "n_events": 10,
+    "n_events": 1,
     "max_avalanche_size": 200000,
     "time_window_ns": 1200.0,
     "time_step_ns": 1.0,
