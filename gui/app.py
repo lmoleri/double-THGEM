@@ -430,8 +430,18 @@ class ConfigPanel(QScrollArea):
             "sets the transit time.")
         self.delta_v1 = self._dspin(100.0, 3000.0, 25.0, 1, 1200.0)
         self.delta_v1.setToolTip("Voltage across THGEM 1, top → bottom copper [V]")
-        self.e_transfer = self._dspin(0.0, 20.0, 0.5, 3, 1.0)
-        self.e_transfer.setToolTip("Transfer-gap field [kV/cm]")
+        self.e_transfer = self._dspin(0.0, 200.0, 0.5, 3, 1.0)
+        self.e_transfer.setToolTip(
+            "Transfer-gap field [kV/cm].\n"
+            "Above roughly 20-30 kV/cm the transfer gap stops being a passive coupling\n"
+            "region and multiplies in its own right, like a parallel-plate stage. That\n"
+            "gain is real and shows up in the total avalanche size and the collected\n"
+            "charge, but the per-stage readouts do not attribute it: electrons born in\n"
+            "the gap are counted in neither G1 nor G2, so transfer_eff can exceed 1.\n"
+            "The shipped Magboltz table already reaches 400 kV/cm, so no gas\n"
+            "regeneration is needed; raise gas.transport_max_energy_eV for high-field\n"
+            "runs to stop the collision-rate table ratcheting up during transport."
+        )
         self.delta_v2 = self._dspin(100.0, 3000.0, 25.0, 1, 1200.0)
         self.delta_v2.setToolTip("Voltage across THGEM 2, top → bottom copper [V]")
         self.e_induction = self._dspin(0.0, 20.0, 0.5, 3, 2.0)

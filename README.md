@@ -166,6 +166,34 @@ total gain into "stage 1 is weak" and "the transfer gap loses the charge". Per-e
 the `gain_thgem1`, `gain_thgem2`, `transfer_eff`, `n_born_thgem1`, `n_born_thgem2` and
 `n_entered_thgem2` tree branches; per-point means are in `summary.csv` and the Plots tab.
 
+### A multiplying transfer gap
+
+`e_transfer_kvcm` accepts up to 200 kV/cm, which is well past the point where the transfer gap stops
+being a passive coupling region. Above roughly 20–30 kV/cm it multiplies in its own right, like a
+parallel-plate stage — a deliberate multi-step design, and the reason the ceiling is that high.
+
+**The per-stage diagnostics do not account for it.** Births are counted only inside the two plates'
+z-bands, so an electron born in the transfer gap lands in neither `G1` nor `G2`, and `transfer_eff`
+(defined as `n_entered_thgem2 / G1`) rises above 1. The *total* avalanche size, the collected charge
+and the waveforms all stay correct — it is only the factorisation into stages that goes blind. Read
+`h_avalanche_size` and the collected charge, not `G1`/`G2`, when running the transfer gap hot.
+
+Note also that `e_transfer_kvcm` sets the *copper-face to copper-face average*, which is realised
+between the holes — not on the hole axis, where the two plates' hole fields pull the potential and
+the local field is markedly lower. Measured mid-gap on a 240 µm transfer gap at a nominal
+150 kV/cm: **144 kV/cm between the holes, 94 kV/cm on the axis**. The transferred charge travels
+near the axis, so the field it actually sees is the lower number.
+
+Two practical points for that regime:
+
+- **No gas regeneration is needed.** The shipped table is tabulated to `e_field_max_vcm` = 400 kV/cm
+  (α = 3498 /cm at 159 kV/cm), so 150 kV/cm is interpolated, not extrapolated, and the run's
+  peak-field check stays quiet.
+- **Raise `gas.transport_max_energy_eV`.** The 200 eV default is a performance choice tuned for a
+  ~24 kV/cm hole. It is not a correctness risk — Garfield extends the table when an electron exceeds
+  it — but at 150 kV/cm it does so 5 % at a time, rebuilding the collision-rate table and printing a
+  warning on each step. Set it high enough up front instead.
+
 ## GUI
 
 `python3 gui/app.py` opens a PyQt5 window: a config panel on the left, and result tabs on the right —

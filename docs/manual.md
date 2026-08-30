@@ -344,6 +344,12 @@ A consolidated list of the things that are not obvious from the code:
    wire for odd N and between wires for even N, so the half-pitch shift must follow the parity.
 10. **neBEM's z-periodicity message is noise.** `UpdatePeriodicity: Periodic length is not set.
     Reset.` is neBEM deactivating periodicity along z, which this geometry never requests.
+11. **`transport_max_energy_eV` self-extends, expensively.** If an electron exceeds it,
+    `MediumMagboltz::GetElectronCollisionRate` calls `SetMaxElectronEnergy(1.05 * e)` and rebuilds
+    the rate table, printing a warning. So the 200 eV default is never a correctness risk — but in a
+    high-field regime (a transfer gap run at 100+ kV/cm) it ratchets up 5 % per step, and the repeated
+    rebuilds cost far more than simply setting a large enough ceiling up front. See also §6: nothing
+    warns about this, because nothing is wrong.
 
 ## 12. Extending it
 
