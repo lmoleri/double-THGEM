@@ -3503,9 +3503,14 @@ class MainWindow(QMainWindow):
         if tag:
             subdir = f"{date_pfx}__{tag}"
         else:
-            v = int(cfg["fields"]["delta_v_thgem_V"])
-            n = cfg["simulation"]["n_events"]
-            subdir = f"{date_pfx}__dV{v}V__n{n}"
+            # Mirror BuildRunFolderName in msp_sim.cc: both stage voltages, then
+            # the event count.  .get() with defaults so a hand-edited config can
+            # never crash the run before it starts.
+            fl = cfg.get("fields", {})
+            v1 = int(fl.get("delta_v_thgem1_V", 0))
+            v2 = int(fl.get("delta_v_thgem2_V", 0))
+            n  = cfg.get("simulation", {}).get("n_events", 0)
+            subdir = f"{date_pfx}__dV{v1}-{v2}V__n{n}"
 
         self.results_panel.clear_log()
         self.results_panel.setCurrentIndex(0)   # show Log tab while running
