@@ -1342,8 +1342,9 @@ double WireSurfaceFieldVcm(const MspGeom& g) {
 // most negative, so the potential falls with z and E_z = -dV/dz is POSITIVE
 // everywhere in the gas.  Electrons (charge -e) are pushed to -z, toward the
 // readout.  Returns false if any gap is reversed.
-bool ValidateField(Garfield::Component& cmp, const MspGeom& g, const GasConfig& gas,
-                   const GeometryConfig& gc) {
+std::size_t ValidateField(Garfield::Component& cmp, const MspGeom& g,
+                          const GasConfig& gas, const FieldConfig& f,
+                          const GeometryConfig& gc) {
   double xRef = 0., yRef = 0., x2 = 0., y2 = 0.;
   ReferenceHoleAxis(g, xRef, yRef);
   PlateHoleAxis(g, g.p2, x2, y2);
@@ -1353,14 +1354,23 @@ bool ValidateField(Garfield::Component& cmp, const MspGeom& g, const GasConfig& 
   // through plate 2's dielectric — sampling the hole field there would report a
   // meaningless (and, since the field inside a foil is weak and can point either
   // way, spuriously "reversed") result.
-  struct Zone { const char* name; double zLo, zHi, x, y; };
+  // `appliedKvcm` / `key` are set for the *gaps*, whose field is dialled in
+  // directly.  A hole is driven by its plate's dV, not by a field key, so it
+  // carries none — a reversal there is never a "you asked for zero field" case.
+  struct Zone {
+    const char* name; double zLo, zHi, x, y;
+    double appliedKvcm; const char* key;
+  };
   std::vector<Zone> zones;
   if (g.anodeOn)
-    zones.push_back({"induction", g.zAnode, g.p2.zBotCuBot, x2, y2});
-  zones.push_back({"THGEM2 hole", g.p2.zBotCuBot, g.p2.zTopCuTop, x2,   y2});
-  zones.push_back({"transfer",    g.p2.zTopCuTop, g.p1.zBotCuBot, xRef, yRef});
-  zones.push_back({"THGEM1 hole", g.p1.zBotCuBot, g.p1.zTopCuTop, xRef, yRef});
-  zones.push_back({"drift",       g.p1.zTopCuTop, g.zWire,        xRef, yRef});
+    zones.push_back({"induction", g.zAnode, g.p2.zBotCuBot, x2, y2,
+                     f.eInductionKvcm, "fields.e_induction_kvcm"});
+  zones.push_back({"THGEM2 hole", g.p2.zBotCuBot, g.p2.zTopCuTop, x2,   y2, -1., nullptr});
+  zones.push_back({"transfer",    g.p2.zTopCuTop, g.p1.zBotCuBot, xRef, yRef,
+                   f.eTransferKvcm, "fields.e_transfer_kvcm"});
+  zones.push_back({"THGEM1 hole", g.p1.zBotCuBot, g.p1.zTopCuTop, xRef, yRef, -1., nullptr});
+  zones.push_back({"drift",       g.p1.zTopCuTop, g.zWire,        xRef, yRef,
+                   f.eDriftKvcm, "fields.e_drift_kvcm"});
 
   const bool staggered = (std::abs(x2 - xRef) > 1e-9 || std::abs(y2 - yRef) > 1e-9);
   std::cout << "\n  Field validation on the THGEM 1 hole axis (x = "
@@ -1369,8 +1379,10 @@ bool ValidateField(Garfield::Component& cmp, const MspGeom& g, const GasConfig& 
     std::cout << ", THGEM 2 on its own axis (x = " << FormatNumber(x2, 5)
               << " cm, y = " << FormatNumber(y2, 5) << " cm)";
   std::cout << ":\n";
-  bool ok = true;
+  std::size_t warnings = 0;
   double peakOverall = 0.;
+  // Gaps whose reversal is explained by their own applied field being ~0.
+  std::vector<Zone> starvedGaps, otherReversed;
   constexpr int kSamples = 60;
   for (const auto& z : zones) {
     // Inset by 2 % of the zone so a sample never lands exactly on a conductor.
@@ -1398,7 +1410,14 @@ bool ValidateField(Garfield::Component& cmp, const MspGeom& g, const GasConfig& 
               << "   dV " << std::setw(9) << FormatNumber(vHi - vLo, 1) << " V";
     if (reversed || !vFalling) {
       std::cout << "   <-- REVERSED";
-      ok = false;
+      ++warnings;
+      // A gap with no potential across it is reversed *by construction*: the
+      // neighbouring hole fields are the only thing acting there.
+      constexpr double kStarvedKvcm = 0.05;
+      if (z.key && z.appliedKvcm >= 0. && z.appliedKvcm < kStarvedKvcm)
+        starvedGaps.push_back(z);
+      else
+        otherReversed.push_back(z);
     }
     std::cout << "\n";
   }
@@ -1416,17 +1435,29 @@ bool ValidateField(Garfield::Component& cmp, const MspGeom& g, const GasConfig& 
               << "           Transport there is extrapolated; raise e_field_max_vcm to "
               << "at least " << FormatNumber(1.5 * needed / 1000., 0)
               << " kV/cm (a new gas table will be generated).\n";
+    ++warnings;
   }
-  if (!ok) {
-    std::cout << "\n  ERROR: the on-axis field is reversed in at least one gap. "
-                 "This is almost always too few\n"
-                 "         periodic copies: raise geometry.periodic_copies (currently "
+  for (const Zone& z : starvedGaps) {
+    std::cout << "\n  WARNING: the on-axis field is reversed in the " << z.name
+              << " gap, whose applied\n           field " << z.key << " is "
+              << FormatNumber(z.appliedKvcm, 3) << " kV/cm.  With no potential across "
+                 "the gap the\n           neighbouring hole fields are the only thing "
+                 "acting there, so they reverse it\n           near the boundary.  That "
+                 "is the configuration, not the solve: raise\n           "
+              << z.key << " to sweep charge through the gap.\n";
+  }
+  if (!otherReversed.empty()) {
+    std::cout << "\n  WARNING: the on-axis field is reversed in:";
+    for (const Zone& z : otherReversed) std::cout << " " << z.name;
+    std::cout << ".\n           With a field applied across it that is almost always too "
+                 "few periodic\n           copies: raise geometry.periodic_copies (currently "
               << gc.periodicCopies << ") and re-run.\n";
-  } else {
+  }
+  if (warnings == 0) {
     std::cout << "  Field validation passed: E_z > 0 in every gap, potential falls "
                  "monotonically toward the wire.\n";
   }
-  return ok;
+  return warnings;
 }
 
 // Estimate how long an electron needs to cross the whole stack, from just below
@@ -2808,7 +2839,7 @@ int main(int argc, char* argv[]) {
       std::cout << "  neBEM solved (" << detector.Component().GetNumberOfElements()
                 << " boundary elements) in " << FormatNumber(secsSince(tSolve), 1) << " s.\n";
       // Validate against the neBEM solution itself, before the grid can blur it.
-      ValidateField(detector.Component(), g, cfg.gas, gc);
+      ValidateField(detector.Component(), g, cfg.gas, cfg.fields, gc);
       if (!haveField) {
         std::cout << "  Sampling transport grid (" << expectNodes
                   << " nodes; be patient)...\n";
@@ -2841,7 +2872,10 @@ int main(int argc, char* argv[]) {
     // Re-validate on the interpolated grid: this is the field the avalanche will
     // actually see, and a solve that was fine can still be degraded by too coarse
     // a mesh.
-    const bool gridOk = ValidateField(grid, g, cfg.gas, gc);
+    // Exit status: 0 = clean, 2 = the run completed and wrote its output but the
+    // field validation flagged something, 1 = a genuine error (thrown).  The grid
+    // pass decides it, because that is the field the avalanche actually sees.
+    const std::size_t gridWarnings = ValidateField(grid, g, cfg.gas, cfg.fields, gc);
 
     const auto tTransit = EstimateTransitTimeNs(grid, g, gas);
     std::cout << "    full-stack electron transit time ~ "
@@ -2884,7 +2918,7 @@ int main(int argc, char* argv[]) {
       rootFile.Close();
       WriteJsonFile(runDir / "run_config.json", ConfigToJson(cfg, g));
       std::cout << "\nField only: field and weighting maps written to " << runDir << "\n";
-      return gridOk ? 0 : 2;
+      return gridWarnings == 0 ? 0 : 2;
     }
 
     std::vector<DistanceSummary> allSummaries;

@@ -166,6 +166,14 @@ failure of a periodic neBEM solve is the truncated periodic sum flipping that si
 wire and anode patches only approximate infinite structures, and too few `periodic_copies` leaves a
 pocket that traps every drifting charge. `ValidateField` walks each gap and flags it `<-- REVERSED`.
 
+Nothing here *fails* a run: `ValidateField` returns a warning count, `main` turns a non-zero count
+into exit 2 ("completed, output written, something flagged"), and the GUI loads the results anyway.
+The check also distinguishes the two causes, because they need opposite responses: a gap whose own
+applied field is ~0 is reversed *by construction* (the neighbouring hole fields are all that acts
+there) and wants that field raised, while a reversal in a gap that does have a field applied points
+at `periodic_copies`. Blaming the latter for the former sends you off raising the solve cost for no
+reason.
+
 It runs twice — on the raw neBEM solution and on the interpolated grid the avalanche actually sees —
 because a solve that was fine can still be degraded by too coarse a mesh.
 

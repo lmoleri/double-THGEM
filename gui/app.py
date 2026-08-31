@@ -157,6 +157,11 @@ class SimRunner(QThread):
     failed   = pyqtSignal(str)   # emits an error message on failure
     stopped  = pyqtSignal()      # user asked to stop (not an error)
 
+    # msp_sim exit codes: 0 = clean, 2 = the run completed and wrote its output
+    # but the field validation flagged something, anything else = a real error.
+    EXIT_OK       = 0
+    EXIT_WARNINGS = 2
+
     def __init__(self, config_dict: dict, out_dir: str,
                  run_name: str = "", parent=None):
         super().__init__(parent)
@@ -165,6 +170,7 @@ class SimRunner(QThread):
         self._run_name  = run_name          # passed as --run-name to binary
         self._proc: subprocess.Popen | None = None
         self._stopped   = False             # set when stop() is requested
+        self.exit_code  = None              # read by MainWindow after finished
 
     # ── public ──────────────────────────────────────────────────────────
 
@@ -222,9 +228,17 @@ class SimRunner(QThread):
         if self._stopped:
             self.stopped.emit()          # user-initiated stop — not an error
             return
-        if ret != 0:
+        self.exit_code = ret
+        if ret not in (self.EXIT_OK, self.EXIT_WARNINGS):
             self.failed.emit(f"Binary exited with code {ret}")
             return
+        if ret == self.EXIT_WARNINGS:
+            # The run finished and wrote everything; only the field validation
+            # flagged something.  Say so and carry on loading the results —
+            # treating this as a crash used to throw away a completed run.
+            self.log_line.emit(
+                "\n[GUI] The run completed and wrote its output, but the field "
+                "validation flagged something — see the WARNING above.")
 
         # Locate the sub-directory the binary created.
         # If we passed --run-name we already know the exact path; otherwise
@@ -234,7 +248,9 @@ class SimRunner(QThread):
         if self._run_name:
             run_dir = str(out_path / self._run_name)
         else:
-            subdirs = sorted(out_path.glob("*__n*"),
+            # Matches both "__n<N>" runs and the "__field" name a field-only
+            # run gets; the date prefix is what makes "*__*" specific enough.
+            subdirs = sorted((p for p in out_path.glob("*__*") if p.is_dir()),
                              key=lambda p: p.stat().st_mtime)
             run_dir = str(subdirs[-1]) if subdirs else self._out_dir
         self.finished.emit(run_dir)
@@ -3564,9 +3580,14 @@ class MainWindow(QMainWindow):
     def _on_run_finished(self, run_dir: str):
         self.act_run.setEnabled(True)
         self.act_stop.setEnabled(False)
-        self.statusBar().showMessage(f"Done — output in {run_dir}")
+        warned = getattr(self._runner, "exit_code", 0) == SimRunner.EXIT_WARNINGS
+        self.statusBar().showMessage(
+            (f"Done, with field-validation warnings — output in {run_dir}"
+             if warned else f"Done — output in {run_dir}"))
 
-        self.results_panel.append_log(f"\n[GUI] Simulation complete.  Output: {run_dir}")
+        self.results_panel.append_log(
+            f"\n[GUI] Simulation complete{' (with warnings)' if warned else ''}."
+            f"  Output: {run_dir}")
 
         csv_path  = str(Path(run_dir) / "summary.csv")
         root_path = str(Path(run_dir) / "msp_sim.root")

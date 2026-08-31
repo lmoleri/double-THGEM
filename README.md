@@ -108,8 +108,18 @@ Every run walks the hole axes and checks the field before any charge is transpor
 the most negative, so the potential falls with z. The dominant failure mode of a periodic neBEM solve
 is a **reversed** on-axis field in one gap — the tiled wire and anode patches only approximate
 infinite structures, and a truncated periodic sum flips the sign mid-gap, trapping every drifting
-charge. It is silent and expensive to diagnose downstream, so it is checked explicitly. If a gap is
-flagged `<-- REVERSED`, raise `geometry.periodic_copies`.
+charge. It is silent and expensive to diagnose downstream, so it is checked explicitly.
+
+A flagged gap is a **warning, never a failure** — the run still completes and writes everything. The
+message names the likely cause, because there are two:
+
+- **The gap has no field applied to it.** With `e_drift_kvcm: 0` (or the transfer/induction
+  equivalent) there is no potential across that gap, so the neighbouring hole fields are the only
+  thing acting there and they reverse it near the boundary. That is the configuration doing exactly
+  what it was told; raise the named key. This is common when exploring, and has nothing to do with
+  the solve.
+- **Anything else.** With a field applied across the gap, a reversal really is almost always too few
+  `periodic_copies` — raise it and re-run.
 
 The check runs twice: once on the raw neBEM solution, once on the interpolated grid the avalanche
 actually sees. Each plate's hole zone is sampled on **that plate's own** axis — with a staggered
@@ -267,6 +277,17 @@ resolve (the GUI does this for you).
 
 CLI: `--config <path>`, `--out <dir>`, `--run-name <name>`, `--distance <mm>`, `--field-only`,
 `--help`.
+
+Exit codes:
+
+| | |
+|---|---|
+| `0` | clean — the field validation raised nothing |
+| `2` | the run **completed and wrote its output**, but the field validation flagged something |
+| `1` | a genuine error; nothing usable was produced |
+
+`2` is a status, not a failure: it exists so a sweep or a CI job can tell a clean solve from a
+flagged one without parsing stdout. The GUI loads such a run normally and says so in the status bar.
 
 ### Field-only runs
 
