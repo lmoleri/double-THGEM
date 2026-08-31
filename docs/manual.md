@@ -1,6 +1,6 @@
-# MSP — developer & physics manual
+# double-THGEM — developer & physics manual
 
-A code-and-physics walkthrough of `msp_sim` and its GUI: what each Garfield++ class is doing, why the
+A code-and-physics walkthrough of `dthgem_sim` and its GUI: what each Garfield++ class is doing, why the
 pipeline is shaped the way it is, and which numerical details will bite you if you change something.
 It assumes you have read the [README](../README.md) for what the detector *is*; this document is
 about how it is computed.
@@ -67,7 +67,8 @@ and in a free x/y offset.
 **Translation, not mirror periodicity.** The single-plate sibling tiles its transport grid with
 `EnableMirrorPeriodicityX/Y`, which is valid only because its cell has a mirror plane through the
 hole. Here a staggered second plate, or a wire sitting between hole columns, destroys that symmetry —
-mirroring would fabricate a geometry neBEM never solved. So MSP uses `SetPeriodicityX/Y` on neBEM and
+mirroring would fabricate a geometry neBEM never solved. So this project uses `SetPeriodicityX/Y`
+on neBEM and
 `EnablePeriodicityX/Y` on the grid, and the grid must span **exactly one full period**.
 
 **The lattice and the wire.** The wire sits at `x = 0`; hole *m* of a plate sits at
@@ -79,7 +80,7 @@ x_m = (m − (N−1)/2)·p + latShift + offset_x
 The canonical term already places a hole at `x = 0` for odd N and at `±p/2` for even N — so whether
 the wire ends up over a hole or between two depends on the parity of N. `latShift` therefore has to
 follow that parity, or the `wire_between_holes` flag means its opposite for even N. That is exactly
-the bug the parity term in `MspDetector::ComputeGeom` exists to prevent.
+the bug the parity term in `DthgemDetector::ComputeGeom` exists to prevent.
 
 ## 3. Garfield++ classes used, and why
 
@@ -101,7 +102,7 @@ scaled correctly by this trick — the event-to-event spread you see is that of 
 
 ## 4. Code map
 
-`src/msp_sim.cc` is one translation unit, in pipeline order:
+`src/dthgem_sim.cc` is one translation unit, in pipeline order:
 
 | Region | What it does |
 |---|---|
@@ -110,7 +111,7 @@ scaled correctly by this trick — the event-to-event spread you see is that of 
 | `ParseCli` | `--config`, `--out`, `--run-name`, `--distance`, `--field-only` (`simulation.n_events: 0` is the config-side equivalent; `main` ORs the two into one `fieldOnly`) |
 | `ReadPlate`, `LoadConfig` | parse + validate; resolve `thgem2` defaults from `thgem1` and the readout list |
 | `SetupGas`, `ExportGasProps` | Magboltz table (cached by derived filename) + the `_props.csv` sidecar the GUI plots |
-| `PlateGeom`, `MspGeom`, `MspDetector` | the geometry: z stack, derived potentials, solids, neBEM setup, the analytic `InGas` test |
+| `PlateGeom`, `DthgemGeom`, `DthgemDetector` | the geometry: z stack, derived potentials, solids, neBEM setup, the analytic `InGas` test |
 | `ReferenceHoleAxis`, `PlateHoleAxis`, `DumpFieldMap` | the x–z and y–z map slices and on-axis profiles |
 | `WireSurfaceFieldVcm`, `ValidateField`, `EstimateTransitTimeNs` | the pre-flight checks (§6) |
 | `DumpWeightingMap` | per-electrode weighting maps for the GUI |
@@ -124,7 +125,7 @@ scaled correctly by this trick — the event-to-event spread you see is that of 
 ## 5. The field: neBEM → ComponentGrid
 
 ```
-MspDetector ctor        solids + SetPeriodicityX/Y + SetPrimAfter(1) + UseLUInversion()
+DthgemDetector ctor        solids + SetPeriodicityX/Y + SetPrimAfter(1) + UseLUInversion()
         │
         ├── cache hit ──────────────────────────────► ComponentGrid::LoadElectricField
         │
@@ -263,7 +264,7 @@ whose net charge is ~0 and is kept as-is.
 
 ## 9. ROOT output schema
 
-`msp_sim.root`:
+`dthgem_sim.root`:
 
 ```
 field/     h_field_mag, h_potential, h_field_ez, h_field_ex        x–z slice
@@ -370,8 +371,8 @@ cache key is the classic mistake: the run silently reuses a cache for a differen
 `ELECTRODE_IDS` / `ELECTRODE_LABELS` / `ELECTRODE_COLOR_OFFSETS` in the GUI. Everything else — the
 weighting solve, the cache, the branches, the profiles, the plots — is generated from the list.
 
-**Change the stack** (a third plate, a different cathode): `MspGeom` gains its z planes and
-potentials, `MspDetector::AddPlate` is already generic, `InGas` gains a term, `ValidateField` gains a
+**Change the stack** (a third plate, a different cathode): `DthgemGeom` gains its z planes and
+potentials, `DthgemDetector::AddPlate` is already generic, `InGas` gains a term, `ValidateField` gains a
 zone, and the GUI's `derived` block grows. The plate code is deliberately one code path used twice.
 
 **Speed**: the neBEM solve is O(n³) in element count and the sampling pass is O(nodes × elements).

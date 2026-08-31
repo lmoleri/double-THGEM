@@ -1,4 +1,4 @@
-# MSP — double-THGEM cascade with a wire cathode
+# double-THGEM — a two-stage THGEM cascade with a wire cathode
 
 A [Garfield++](https://garfieldpp.web.cern.ch/) simulation of a **two-stage THGEM cascade** read out
 through an optional anode pad, with a **plane of wires as the drift cathode**. Primary electrons
@@ -10,7 +10,8 @@ schema.
 
 It is the third in a family: [tgc-garfield](https://github.com/lmoleri/tgc-garfield) (a wire chamber,
 analytic field) and [THGEM-garfield](https://github.com/lmoleri/THGEM-garfield) (one hole plate,
-neBEM). MSP takes the THGEM project's field engine, gas, avalanche, signal and I/O machinery, and
+neBEM). This project takes the THGEM project's field engine, gas, avalanche, signal and I/O
+machinery, and
 puts a wire cathode above two plates instead of a solid one above a single plate.
 
 > **Status:** the field solve and the transport chain are verified end to end — the neBEM solve, the
@@ -77,7 +78,7 @@ mirror plane; mirroring it would fabricate a geometry that is not the one neBEM 
    which is what makes a 50 µm conductor affordable next to millimetre plates.
 2. Direct neBEM lookups are far too slow to drive an avalanche, so the solved field is **sampled once
    onto a `ComponentGrid`** (fast trilinear interpolation) and **cached to disk, keyed by the
-   geometry and field settings** (`field_cache/msp_field_*.txt`). Re-running an unchanged geometry
+   geometry and field settings** (`field_cache/dthgem_field_*.txt`). Re-running an unchanged geometry
    reloads the field in a fraction of a second instead of re-solving.
 3. The sampler writes an **in-solid flag** per node, so charges are absorbed on contact with copper
    or dielectric. That test is analytic (wrap to the nearest lattice point) rather than a
@@ -229,11 +230,11 @@ config panel, so they always describe the run on screen even after the panel has
 ## Layout
 
 ```
-├── src/msp_sim.cc          simulation binary (C++20)
+├── src/dthgem_sim.cc          simulation binary (C++20)
 ├── gui/app.py              PyQt5 desktop GUI
 ├── config/
-│   ├── default_msp.json    baseline configuration
-│   └── smoke_msp.json      fast, coarse-mesh smoke test (used by CTest)
+│   ├── default_dthgem.json    baseline configuration
+│   └── smoke_dthgem.json      fast, coarse-mesh smoke test (used by CTest)
 ├── gas/                    Magboltz gas table (*.gas) + *_props.csv sidecar
 ├── field_cache/            neBEM field/weighting caches (generated; gitignored)
 ├── third_party/nlohmann/   vendored single-header JSON library
@@ -267,11 +268,11 @@ Ion mobility tables and the Heed database are found through the environment:
 export GARFIELD_INSTALL=/path/to/Garfield++/local/garfield
 export HEED_DATABASE=$GARFIELD_INSTALL/share/Heed/database
 
-./build/msp_sim --config config/default_msp.json --out results
+./build/dthgem_sim --config config/default_dthgem.json --out results
 python3 gui/app.py
 ```
 
-`msp_sim` writes `msp_sim.root`, `summary.csv` and a resolved `run_config.json` into a timestamped
+`dthgem_sim` writes `dthgem_sim.root`, `summary.csv` and a resolved `run_config.json` into a timestamped
 subdirectory of `--out`. Run it from the project root so the relative `gas/` and `field_cache/` paths
 resolve (the GUI does this for you).
 
@@ -298,7 +299,7 @@ and a bad one is the failure that costs the most time to diagnose downstream.
 Setting **`simulation.n_events: 0`** in the config does exactly the same thing, which is how the GUI
 asks for it: set Events to 0 (the spinbox shows `0  (field only)`) and press Run. Either way the
 field *and* every read-out electrode's weighting map are produced, so the E-Field and Weighting Field
-tabs are populated; only the transport is skipped. The run directory then holds `msp_sim.root` and
+tabs are populated; only the transport is skipped. The run directory then holds `dthgem_sim.root` and
 `run_config.json` but no `summary.csv` and no `dist_*` directories, and the auto-generated folder
 name ends in `__field` rather than `__n<N>`. The GUI notices and opens the E-Field tab.
 
@@ -306,7 +307,7 @@ Use the flag to field-check a config without editing it, and the config key when
 run you mean.
 
 ```bash
-ctest --test-dir build          # smoke_msp_sim, runs from the project root
+ctest --test-dir build          # smoke_dthgem_sim, runs from the project root
 ```
 
 ## Configuration
@@ -347,5 +348,5 @@ section is an exact copy of the first plate — except the offsets, which must b
   during setup. It is deactivating periodicity along **z**, which this geometry never asks for (only
   x and y are periodic); the message is Garfield's, and harmless.
 - **neBEM cost** is the practical limit. The element count scales with `holes_per_wire` and with the
-  two plates, and the LU inversion is O(n³). Start coarse (as `smoke_msp.json` does), measure, then
+  two plates, and the LU inversion is O(n³). Start coarse (as `smoke_dthgem.json` does), measure, then
   refine.

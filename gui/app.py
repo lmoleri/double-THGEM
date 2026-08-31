@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-MSP Simulation GUI
+Double-THGEM Simulation GUI
 
 A PyQt5 desktop application for configuring, running and displaying results from
-the msp_sim Garfield++ binary: a double-THGEM cascade under a wire cathode, read
-out through an optional anode pad.
+the dthgem_sim Garfield++ binary: a two-stage THGEM cascade under a wire cathode,
+read out through an optional anode pad.
 
 Launch from anywhere:
-    python3 projects/MSP/gui/app.py
+    python3 projects/double_THGEM/gui/app.py
 """
 
 import json
@@ -68,7 +68,7 @@ _ROOT_PALETTE = {
 # Readout electrodes
 # ---------------------------------------------------------------------------
 
-# The six electrodes msp_sim can read out, in physical stack order (top → bottom).
+# The six electrodes dthgem_sim can read out, in physical stack order (top → bottom).
 # These strings are the C++ Solid labels, the Sensor electrode names and the ROOT
 # branch prefixes, so the same vocabulary runs from the config panel to the plots.
 ELECTRODE_IDS = [
@@ -112,11 +112,11 @@ def electrode_color(eid):
 # Paths
 # ---------------------------------------------------------------------------
 
-SCRIPT_DIR       = Path(__file__).parent.resolve()               # …/projects/MSP/gui/
-MSP_DIR          = (SCRIPT_DIR / "..").resolve()                 # …/projects/MSP/
-BINARY           = MSP_DIR / "build" / "msp_sim"
-GARFIELD_INSTALL = (MSP_DIR / "../../local/garfield").resolve()  # …/local/garfield/
-GAS_DIR          = MSP_DIR / "gas"                               # gas tables + _props.csv sidecars
+SCRIPT_DIR       = Path(__file__).parent.resolve()               # …/projects/double_THGEM/gui/
+DTHGEM_DIR          = (SCRIPT_DIR / "..").resolve()                 # …/projects/double_THGEM/
+BINARY           = DTHGEM_DIR / "build" / "dthgem_sim"
+GARFIELD_INSTALL = (DTHGEM_DIR / "../../local/garfield").resolve()  # …/local/garfield/
+GAS_DIR          = DTHGEM_DIR / "gas"                               # gas tables + _props.csv sidecars
 
 
 # ---------------------------------------------------------------------------
@@ -150,14 +150,14 @@ def derive_gas_props_filename(gas: dict) -> str:
 # ---------------------------------------------------------------------------
 
 class SimRunner(QThread):
-    """Runs msp_sim in a background thread and emits stdout line-by-line."""
+    """Runs dthgem_sim in a background thread and emits stdout line-by-line."""
 
     log_line = pyqtSignal(str)   # one stdout line
     finished = pyqtSignal(str)   # emits the run output directory on success
     failed   = pyqtSignal(str)   # emits an error message on failure
     stopped  = pyqtSignal()      # user asked to stop (not an error)
 
-    # msp_sim exit codes: 0 = clean, 2 = the run completed and wrote its output
+    # dthgem_sim exit codes: 0 = clean, 2 = the run completed and wrote its output
     # but the field validation flagged something, anything else = a real error.
     EXIT_OK       = 0
     EXIT_WARNINGS = 2
@@ -209,7 +209,7 @@ class SimRunner(QThread):
                 stderr=subprocess.STDOUT,
                 text=True,
                 bufsize=1,
-                cwd=str(MSP_DIR),   # relative gas-file paths resolve from here
+                cwd=str(DTHGEM_DIR),   # relative gas-file paths resolve from here
                 env=env,
             )
             for line in self._proc.stdout:
@@ -787,7 +787,7 @@ class ConfigPanel(QScrollArea):
         out_row = QWidget()
         out_h   = self._left_row_layout(out_row)
         self.out_dir = QLineEdit("results")
-        self.out_dir.setToolTip("Output base directory (relative paths resolve from projects/MSP/)")
+        self.out_dir.setToolTip("Output base directory (relative paths resolve from projects/double_THGEM/)")
         btn_out = QPushButton("…")
         btn_out.setFixedWidth(28)
         btn_out.clicked.connect(self._browse_out_dir)
@@ -918,7 +918,7 @@ class ConfigPanel(QScrollArea):
     def _update_derived_voltages(self):
         """Show the electrode potentials derived from the physics fields.
 
-        Mirrors MspDetector::ComputeGeom in msp_sim.cc: the bottom-most electrode
+        Mirrors DthgemDetector::ComputeGeom in dthgem_sim.cc: the bottom-most electrode
         is the 0 V reference and electrons drift −z toward it.  Keep the two in
         step — this label is the quickest check that a config means what you think.
         """
@@ -977,7 +977,7 @@ class ConfigPanel(QScrollArea):
 
         electrodes = self.selected_electrodes()
         if not electrodes:
-            # msp_sim rejects an empty list; fall back to what it would have
+            # dthgem_sim rejects an empty list; fall back to what it would have
             # chosen itself rather than failing the run.
             electrodes = ["anode"] if self.anode_enabled.isChecked() else ["thgem2_bottom"]
 
@@ -1069,7 +1069,7 @@ class ConfigPanel(QScrollArea):
         p1 = g.get("thgem1", {})
         p2 = g.get("thgem2", {})
         self.plate1.load(p1, {})
-        # An absent or partial "thgem2" inherits plate 1, exactly as msp_sim does.
+        # An absent or partial "thgem2" inherits plate 1, exactly as dthgem_sim does.
         self.plate2.load(p2, p1)
         same = all(p2.get(k, p1.get(k)) == p1.get(k)
                    for k in ("hole_diameter_um", "plate_thickness_um",
@@ -1094,7 +1094,7 @@ class ConfigPanel(QScrollArea):
 
         ro = (d.get("readout") or {}).get("electrodes")
         if ro is None:
-            # Same fallback msp_sim applies to a null list.
+            # Same fallback dthgem_sim applies to a null list.
             ro = ["anode"] if self.anode_enabled.isChecked() else ["thgem2_bottom"]
         for eid, cb in self.readout_checks.items():
             cb.setChecked(eid in ro)
@@ -1781,7 +1781,7 @@ class ResultsPanel(QTabWidget):
             ROOT.gROOT.SetBatch(False)
 
             self._gas_canvas = self._ensure_canvas(
-                "_gas_canvas", "msp_magboltz", "Magboltz Gas Properties", 1200, 900)
+                "_gas_canvas", "dthgem_magboltz", "Magboltz Gas Properties", 1200, 900)
             self._gas_canvas.Clear()
             self._gas_canvas.Divide(3, 3)
             self._gas_objects.clear()
@@ -1903,7 +1903,7 @@ class ResultsPanel(QTabWidget):
         if not self._gas_props_csv:
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export Magboltz as ROOT", str(MSP_DIR), "ROOT files (*.root)")
+            self, "Export Magboltz as ROOT", str(DTHGEM_DIR), "ROOT files (*.root)")
         if not path:
             return
         try:
@@ -1954,7 +1954,7 @@ class ResultsPanel(QTabWidget):
         if not self._gas_props_csv or not Path(self._gas_props_csv).exists():
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export Magboltz as CSV", str(MSP_DIR), "CSV files (*.csv)")
+            self, "Export Magboltz as CSV", str(DTHGEM_DIR), "CSV files (*.csv)")
         if not path:
             return
         import shutil
@@ -1974,13 +1974,13 @@ class ResultsPanel(QTabWidget):
         self.append_log(f"[GUI] Summary CSV exported to {path}")
 
     def _save_plots_root(self, run_dir) -> None:
-        """Write all currently-rendered ROOT canvases to msp_plots.root in run_dir."""
+        """Write all currently-rendered ROOT canvases to dthgem_plots.root in run_dir."""
         try:
             import ROOT  # noqa: PLC0415
-            out = Path(run_dir) / "msp_plots.root"
+            out = Path(run_dir) / "dthgem_plots.root"
             tf = ROOT.TFile.Open(str(out), "RECREATE")
             if not tf or tf.IsZombie():
-                self.append_log("[GUI] Warning: could not create msp_plots.root")
+                self.append_log("[GUI] Warning: could not create dthgem_plots.root")
                 return
             saved = []
             for canvas, key in [
@@ -2230,7 +2230,7 @@ class ResultsPanel(QTabWidget):
         """The electrode that collects the avalanche, if it is being read out.
 
         Its integral is negated for a conventionally positive collected charge —
-        the same convention msp_sim writes into the *_charge_fC branches.
+        the same convention dthgem_sim writes into the *_charge_fC branches.
         """
         for eid in ("anode", "thgem2_bottom"):
             if eid in ids:
@@ -2387,7 +2387,7 @@ class ResultsPanel(QTabWidget):
             ROOT.gROOT.SetBatch(False)
 
             self._root_canvas = self._ensure_canvas(
-                "_root_canvas", "msp_waveforms", "MSP Waveforms", 950, 700)
+                "_root_canvas", "dthgem_waveforms", "Double-THGEM Waveforms", 950, 700)
 
             self._root_canvas.Clear()
             ncols = 1 if len(ids) <= 3 else 2
@@ -2501,7 +2501,7 @@ class ResultsPanel(QTabWidget):
             ROOT.gROOT.SetBatch(False)
 
             self._charge_canvas = self._ensure_canvas(
-                "_charge_canvas", "msp_charges", "MSP Integrals", 950, 700)
+                "_charge_canvas", "dthgem_charges", "Double-THGEM Integrals", 950, 700)
 
             self._charge_canvas.Clear()
             ncols = 1 if len(ids) <= 3 else 2
@@ -2576,7 +2576,7 @@ class ResultsPanel(QTabWidget):
                     rc = json.load(f)
                 g  = rc.get("geometry", {})
                 dv = rc.get("derived", {})
-                # msp_sim echoes the whole resolved stack under "derived", so the
+                # dthgem_sim echoes the whole resolved stack under "derived", so the
                 # GUI never re-derives geometry from the config panel (which may
                 # have been edited since the run) and cannot drift out of sync.
                 self._track_geom = {
@@ -2719,7 +2719,7 @@ class ResultsPanel(QTabWidget):
             ROOT.gROOT.SetBatch(False)
 
             self._tracks_canvas = self._ensure_canvas(
-                "_tracks_canvas", "msp_tracks", "MSP 3D Tracks", 900, 700)
+                "_tracks_canvas", "dthgem_tracks", "Double-THGEM 3D Tracks", 900, 700)
 
             self._tracks_canvas.cd()
             self._tracks_canvas.Clear()
@@ -2734,7 +2734,7 @@ class ResultsPanel(QTabWidget):
             pz = z_centre + self._trk_pan_z
             frame = ROOT.TH3F(
                 "trk_frame",
-                f"MSP 3D Tracks - {label}, event {ev + 1};"
+                f"Double-THGEM 3D Tracks - {label}, event {ev + 1};"
                 "x [cm];y [cm];z [cm]",
                 1, px - max_half * s, px + max_half * s,
                 1, py - max_half * s, py + max_half * s,
@@ -3374,7 +3374,7 @@ class ResultsPanel(QTabWidget):
         along_wire = idx in (4, 5)
         try:
             self._draw_field_canvas(
-                "_efield_root_canvas", "msp_efield", "MSP E-Field",
+                "_efield_root_canvas", "dthgem_efield", "Double-THGEM E-Field",
                 h2, prof, self.ef_cmap.currentText(), self._efield_objects,
                 overlay=not along_wire)
         except Exception as exc:  # noqa: BLE001
@@ -3397,8 +3397,8 @@ class ResultsPanel(QTabWidget):
         prof = None if want_mag else d["axW"]
         try:
             self._draw_field_canvas(
-                "_wfield_root_canvas", "msp_wfield",
-                f"MSP {eid} Weighting Field",
+                "_wfield_root_canvas", "dthgem_wfield",
+                f"Double-THGEM {eid} Weighting Field",
                 h2, prof, self.wf_cmap.currentText(), self._wfield_objects)
         except Exception as exc:  # noqa: BLE001
             self.append_log(f"[GUI] Weighting-field canvas error: {exc}")
@@ -3411,8 +3411,8 @@ class ResultsPanel(QTabWidget):
         """
         import ROOT  # noqa: PLC0415
         ROOT.gROOT.SetBatch(False)
-        canvas = self._ensure_canvas("_wfield_root_canvas", "msp_wfield",
-                                     "MSP Weighting Potentials", 1000, 620)
+        canvas = self._ensure_canvas("_wfield_root_canvas", "dthgem_wfield",
+                                     "Double-THGEM Weighting Potentials", 1000, 620)
         canvas.cd()
         canvas.Clear()
         self._wfield_objects.clear()
@@ -3453,7 +3453,7 @@ class MainWindow(QMainWindow):
 
         binary_ok = BINARY.exists()
         suffix = "" if binary_ok else "  ⚠ Binary not found — build first"
-        self.setWindowTitle(f"MSP Simulation{suffix}")
+        self.setWindowTitle(f"Double-THGEM Simulation{suffix}")
         self.resize(1200, 740)
 
         # ── Toolbar ───────────────────────────────────────────────────────
@@ -3480,9 +3480,9 @@ class MainWindow(QMainWindow):
 
         self.config_panel  = ConfigPanel()
         # Open on the shipped default configuration so the GUI is a single source
-        # of truth with config/default_msp.json (avoids widget defaults drifting
+        # of truth with config/default_dthgem.json (avoids widget defaults drifting
         # from the tuned config).  Falls back to the widget defaults if it is absent.
-        _default_cfg = MSP_DIR / "config" / "default_msp.json"
+        _default_cfg = DTHGEM_DIR / "config" / "default_dthgem.json"
         if _default_cfg.exists():
             try:
                 with open(_default_cfg) as _f:
@@ -3515,10 +3515,10 @@ class MainWindow(QMainWindow):
         if not BINARY.exists():
             QMessageBox.critical(
                 self, "Binary not found",
-                f"msp_sim binary not found at:\n{BINARY}\n\n"
+                f"dthgem_sim binary not found at:\n{BINARY}\n\n"
                 "Build the project first:\n"
-                "  cmake -S projects/MSP -B projects/MSP/build ...\n"
-                "  cmake --build projects/MSP/build -j4"
+                "  cmake -S projects/double_THGEM -B projects/double_THGEM/build ...\n"
+                "  cmake --build projects/double_THGEM/build -j4"
             )
             return
 
@@ -3528,7 +3528,7 @@ class MainWindow(QMainWindow):
         # Resolve relative paths from the tgc project directory
         out_path = Path(out_str)
         if not out_path.is_absolute():
-            out_path = (MSP_DIR / out_str).resolve()
+            out_path = (DTHGEM_DIR / out_str).resolve()
         out_path.mkdir(parents=True, exist_ok=True)
 
         # Build the run subfolder name: yymmdd_hh-mm__ + user tag or auto params
@@ -3537,7 +3537,7 @@ class MainWindow(QMainWindow):
         if tag:
             subdir = f"{date_pfx}__{tag}"
         else:
-            # Mirror BuildRunFolderName in msp_sim.cc: both stage voltages, then
+            # Mirror BuildRunFolderName in dthgem_sim.cc: both stage voltages, then
             # the event count.  .get() with defaults so a hand-edited config can
             # never crash the run before it starts.
             fl = cfg.get("fields", {})
@@ -3590,7 +3590,7 @@ class MainWindow(QMainWindow):
             f"  Output: {run_dir}")
 
         csv_path  = str(Path(run_dir) / "summary.csv")
-        root_path = str(Path(run_dir) / "msp_sim.root")
+        root_path = str(Path(run_dir) / "dthgem_sim.root")
 
         # A field-only run (n_events = 0, or --field-only from outside the GUI)
         # transports nothing, so there is no summary.csv and no per-event data.
@@ -3641,7 +3641,7 @@ class MainWindow(QMainWindow):
 
     def _on_load_config(self):
         path, _ = QFileDialog.getOpenFileName(
-            self, "Load config", str(MSP_DIR / "config"),
+            self, "Load config", str(DTHGEM_DIR / "config"),
             "JSON files (*.json);;All files (*)"
         )
         if not path:
@@ -3658,7 +3658,7 @@ class MainWindow(QMainWindow):
 
     def _on_save_config(self):
         path, _ = QFileDialog.getSaveFileName(
-            self, "Save config", str(MSP_DIR / "config"),
+            self, "Save config", str(DTHGEM_DIR / "config"),
             "JSON files (*.json);;All files (*)"
         )
         if not path:
@@ -3706,7 +3706,7 @@ class MainWindow(QMainWindow):
 
 def main():
     app = QApplication(sys.argv)
-    app.setApplicationName("MSP Simulation")
+    app.setApplicationName("Double-THGEM Simulation")
     win = MainWindow()
     win.show()
     code = app.exec_()

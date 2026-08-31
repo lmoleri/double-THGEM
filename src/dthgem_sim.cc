@@ -1,4 +1,4 @@
-// Garfield++ MSP (Multi-Stage Photodetector) simulation
+// Garfield++ double-THGEM cascade simulation
 //
 // Geometry : a double-THGEM cascade under a wire cathode.  The plates lie in
 //            the x–y plane, the drift axis is z and electrons drift down (−z):
@@ -478,7 +478,7 @@ void WriteJsonFile(const fs::path& p, const json& payload) {
 // ─── CLI ──────────────────────────────────────────────────────────────────────
 
 struct CliOptions {
-  fs::path configPath{"config/default_msp.json"};
+  fs::path configPath{"config/default_dthgem.json"};
   fs::path outDir{"results"};
   std::string runName;                    // empty = auto-generate from config
   std::optional<double> singleDistanceMm;
@@ -491,7 +491,7 @@ struct CliOptions {
 [[noreturn]] void PrintUsageAndExit(const char* prog, int code) {
   std::ostream& out = code == 0 ? std::cout : std::cerr;
   out << "Usage: " << prog << " [options]\n"
-         "  --config <path>    JSON config file (default: config/default_msp.json)\n"
+         "  --config <path>    JSON config file (default: config/default_dthgem.json)\n"
          "  --out    <dir>     Output directory (default: results)\n"
          "  --run-name <name>  Subdirectory name under --out (default: auto)\n"
          "  --distance <mm>    Run only this drift-gap height (overrides config list)\n"
@@ -907,7 +907,7 @@ std::string SetupGas(MediumMagboltz& gas, const GasConfig& cfg,
 }
 
 
-// ─── MSP geometry (neBEM) ─────────────────────────────────────────────────────
+// ─── Double-THGEM geometry (neBEM) ────────────────────────────────────────────
 
 // One plate's computed dimensions [cm] and potentials [V].
 struct PlateGeom {
@@ -931,7 +931,7 @@ struct PlateGeom {
 };
 
 // Computed cell dimensions [cm] and derived electrode potentials [V].
-struct MspGeom {
+struct DthgemGeom {
   double pitchCm   = 0.;   // hole lattice pitch, x and y
   double cellXCm   = 0.;   // periodic cell x-period = holesPerWire × pitch
   double cellYCm   = 0.;   // periodic cell y-period = pitch
@@ -967,11 +967,11 @@ double WrapToCell(double d, double period) {
   return d;
 }
 
-// Owns the media, solids, geometry and neBEM component of the MSP cell.
+// Owns the media, solids, geometry and neBEM component of the unit cell.
 // Lives for the whole run (neBEM references the geometry during field lookups).
-class MspDetector {
+class DthgemDetector {
  public:
-  MspDetector(const GeometryConfig& g, const FieldConfig& f, MediumMagboltz& gas) {
+  DthgemDetector(const GeometryConfig& g, const FieldConfig& f, MediumMagboltz& gas) {
     geom_ = ComputeGeom(g, f);
     diel1_.SetDielectricConstant(geom_.p1.epsDiel);
     diel2_.SetDielectricConstant(geom_.p2.epsDiel);
@@ -1032,7 +1032,7 @@ class MspDetector {
 
   bool Initialise() { return nebem_.Initialise(); }
   ComponentNeBem3d& Component() { return nebem_; }
-  const MspGeom& Geom() const { return geom_; }
+  const DthgemGeom& Geom() const { return geom_; }
 
   // True if (x, y, z) is in the gas, i.e. not inside a conductor or dielectric.
   // Used to tag absorbing nodes when sampling the transport grid (ComponentGrid
@@ -1114,8 +1114,8 @@ class MspDetector {
     }
   }
 
-  static MspGeom ComputeGeom(const GeometryConfig& g, const FieldConfig& f) {
-    MspGeom o;
+  static DthgemGeom ComputeGeom(const GeometryConfig& g, const FieldConfig& f) {
+    DthgemGeom o;
     o.pitchCm    = g.holePitchUm * 1.e-4;
     o.nHolesX    = g.holesPerWire;
     o.cellXCm    = o.nHolesX * o.pitchCm;
@@ -1181,7 +1181,7 @@ class MspDetector {
   GeometrySimple  geo_;
   ComponentNeBem3d nebem_;
   std::vector<std::unique_ptr<Solid>> solids_;
-  MspGeom geom_;
+  DthgemGeom geom_;
 };
 
 // ─── Field maps and validation ────────────────────────────────────────────────
@@ -1190,7 +1190,7 @@ class MspDetector {
 // and the map slices are taken through it.  With a staggered second plate no
 // single line passes through both plates' holes — that is inherent to the
 // geometry, and the reason the maps also carry a y–z slice.
-void PlateHoleAxis(const MspGeom& g, const PlateGeom& p, double& x, double& y) {
+void PlateHoleAxis(const DthgemGeom& g, const PlateGeom& p, double& x, double& y) {
   x = g.HoleX(0, p.offXCm);
   for (int m = 1; m < g.nHolesX; ++m) {
     const double xm = g.HoleX(m, p.offXCm);
@@ -1200,7 +1200,7 @@ void PlateHoleAxis(const MspGeom& g, const PlateGeom& p, double& x, double& y) {
 }
 
 // The reference axis for the maps and profiles: plate 1's hole nearest x = 0.
-void ReferenceHoleAxis(const MspGeom& g, double& xRef, double& yRef) {
+void ReferenceHoleAxis(const DthgemGeom& g, double& xRef, double& yRef) {
   PlateHoleAxis(g, g.p1, xRef, yRef);
 }
 
@@ -1208,7 +1208,7 @@ void ReferenceHoleAxis(const MspGeom& g, double& xRef, double& yRef) {
 // (across the wires) and y–z (along them) — plus the on-axis profile, and write
 // them to the ROOT file for the GUI's E-Field tab.  Unlike the single-plate
 // sibling the two slices are not equivalent: the wires break the x/y symmetry.
-void DumpFieldMap(Garfield::Component& cmp, const MspGeom& g, TDirectory* dir) {
+void DumpFieldMap(Garfield::Component& cmp, const DthgemGeom& g, TDirectory* dir) {
   if (!dir) return;
   double xRef = 0., yRef = 0., x2 = 0., y2 = 0.;
   ReferenceHoleAxis(g, xRef, yRef);
@@ -1217,17 +1217,17 @@ void DumpFieldMap(Garfield::Component& cmp, const MspGeom& g, TDirectory* dir) {
   const double yLo = yRef - g.cellYCm, yHi = yRef + g.cellYCm;
   const double zLo = g.zMin, zHi = g.zMax;
 
-  TH2D hMag("h_field_mag", "MSP |E| (x-z through the hole axis);x [cm];z [cm]",
+  TH2D hMag("h_field_mag", "|E| (x-z through the hole axis);x [cm];z [cm]",
             kMapNx, xLo, xHi, kMapNz, zLo, zHi);
-  TH2D hPot("h_potential", "MSP potential (x-z);x [cm];z [cm]",
+  TH2D hPot("h_potential", "Potential (x-z);x [cm];z [cm]",
             kMapNx, xLo, xHi, kMapNz, zLo, zHi);
-  TH2D hEz("h_field_ez", "MSP E_{z} (x-z);x [cm];z [cm]",
+  TH2D hEz("h_field_ez", "E_{z} (x-z);x [cm];z [cm]",
            kMapNx, xLo, xHi, kMapNz, zLo, zHi);
-  TH2D hEx("h_field_ex", "MSP E_{x} (x-z);x [cm];z [cm]",
+  TH2D hEx("h_field_ex", "E_{x} (x-z);x [cm];z [cm]",
            kMapNx, xLo, xHi, kMapNz, zLo, zHi);
-  TH2D hMagYz("h_field_mag_yz", "MSP |E| (y-z along the wire);y [cm];z [cm]",
+  TH2D hMagYz("h_field_mag_yz", "|E| (y-z along the wire);y [cm];z [cm]",
               kMapNy, yLo, yHi, kMapNz, zLo, zHi);
-  TH2D hPotYz("h_potential_yz", "MSP potential (y-z);y [cm];z [cm]",
+  TH2D hPotYz("h_potential_yz", "Potential (y-z);y [cm];z [cm]",
               kMapNy, yLo, yHi, kMapNz, zLo, zHi);
   hMag.SetDirectory(nullptr);   hPot.SetDirectory(nullptr);
   hEz.SetDirectory(nullptr);    hEx.SetDirectory(nullptr);
@@ -1322,7 +1322,7 @@ void DumpFieldMap(Garfield::Component& cmp, const MspGeom& g, TDirectory* dir) {
 // it assumes a wire plane between two ground planes — but it is the right order
 // of magnitude and answers the question the Magboltz table cares about: does the
 // tabulated field range reach the largest field an electron will ever see?
-double WireSurfaceFieldVcm(const MspGeom& g) {
+double WireSurfaceFieldVcm(const DthgemGeom& g) {
   const double sCm = g.cellXCm;                 // wire pitch
   const double rCm = g.rWireCm;
   const double dV  = std::abs(g.vWire - g.p1.vTop);
@@ -1342,7 +1342,7 @@ double WireSurfaceFieldVcm(const MspGeom& g) {
 // most negative, so the potential falls with z and E_z = -dV/dz is POSITIVE
 // everywhere in the gas.  Electrons (charge -e) are pushed to -z, toward the
 // readout.  Returns false if any gap is reversed.
-std::size_t ValidateField(Garfield::Component& cmp, const MspGeom& g,
+std::size_t ValidateField(Garfield::Component& cmp, const DthgemGeom& g,
                           const GasConfig& gas, const FieldConfig& f,
                           const GeometryConfig& gc) {
   double xRef = 0., yRef = 0., x2 = 0., y2 = 0.;
@@ -1481,7 +1481,7 @@ struct TransitEstimate {
   double worstNs = 0.;   // slowest lateral start in the drift gap, then the axis
 };
 
-TransitEstimate EstimateTransitTimeNs(Garfield::Component& cmp, const MspGeom& g,
+TransitEstimate EstimateTransitTimeNs(Garfield::Component& cmp, const DthgemGeom& g,
                                       MediumMagboltz& gas) {
   double xRef = 0., yRef = 0., x2 = 0., y2 = 0.;
   ReferenceHoleAxis(g, xRef, yRef);
@@ -1546,7 +1546,7 @@ TransitEstimate EstimateTransitTimeNs(Garfield::Component& cmp, const MspGeom& g
 // into the run's ROOT file for the GUI's Weighting Field tab, read back from its
 // loaded grid.
 void DumpWeightingMap(TDirectory* dir, const std::string& id,
-                      Garfield::Component& wgrid, const MspGeom& g) {
+                      Garfield::Component& wgrid, const DthgemGeom& g) {
   if (!dir) return;
   double xRef = 0., yRef = 0.;
   ReferenceHoleAxis(g, xRef, yRef);
@@ -1595,8 +1595,8 @@ void DumpWeightingMap(TDirectory* dir, const std::string& id,
 // cache file with a trailing in-solid flag (1 = gas, 0 = inside copper/dielectric
 // -> absorbing).  The flag is what lets electrons terminate on the electrodes:
 // ComponentGrid has no material map, so without it charges drift through metal.
-void SampleFieldToFile(ComponentNeBem3d& cmp, const MspDetector& det,
-                       const MspGeom& g, const GeometryConfig& gc,
+void SampleFieldToFile(ComponentNeBem3d& cmp, const DthgemDetector& det,
+                       const DthgemGeom& g, const GeometryConfig& gc,
                        const std::string& file) {
   // Write atomically via a temp file + rename: an interrupted or crashing sample
   // must never leave a truncated file that looks like a valid cache on the next run.
@@ -1753,7 +1753,7 @@ std::string DeriveFieldCacheName(const GeometryConfig& g, const FieldConfig& f) 
     return std::to_string(static_cast<long long>(std::llround(v)));
   };
   std::ostringstream ss;
-  ss << "msp_field_" << GeometryKey(g)
+  ss << "dthgem_field_" << GeometryKey(g)
      << "_dV" << I(f.deltaVThgem1V) << "-" << I(f.deltaVThgem2V)
      << "_Ed" << FileSafeNumber(f.eDriftKvcm)
      << "_Et" << FileSafeNumber(f.eTransferKvcm)
@@ -1771,7 +1771,7 @@ std::string DeriveWeightingCacheName(const GeometryConfig& g, const std::string&
     return std::to_string(static_cast<long long>(std::llround(v)));
   };
   std::ostringstream ss;
-  ss << "msp_wpot_" << id << "_" << GeometryKey(g)
+  ss << "dthgem_wpot_" << id << "_" << GeometryKey(g)
      << "_e" << I(g.targetElementSizeUm)
      << "_n" << g.minElements << "-" << g.maxElements
      << "_v1.txt";
@@ -1785,7 +1785,7 @@ std::string DeriveWeightingCacheName(const GeometryConfig& g, const std::string&
 void SetupSensor(Sensor& sensor, ComponentGrid& grid,
                  const std::vector<std::unique_ptr<ComponentGrid>>& wgrids,
                  const std::vector<std::string>& ids,
-                 const MspGeom& g, const SimulationConfig& sim, int gridNz) {
+                 const DthgemGeom& g, const SimulationConfig& sim, int gridNz) {
   sensor.AddComponent(&grid);            // transport field + drift medium
   for (std::size_t e = 0; e < ids.size(); ++e) {
     sensor.AddElectrode(wgrids[e].get(), ids[e]);
@@ -1886,7 +1886,7 @@ struct ElectrodeChannel {
   bool collecting = false;
 };
 
-DistanceSummary RunDistancePoint(const Config& cfg, const MspGeom& g,
+DistanceSummary RunDistancePoint(const Config& cfg, const DthgemGeom& g,
                                  std::optional<double> distOptMm,
                                  Sensor& sensor, TDirectory* distDir,
                                  std::optional<double> fixedXCm = std::nullopt) {
@@ -2428,7 +2428,7 @@ void WriteSummaryGraphs(const std::vector<DistanceSummary>& sums,
   const int nPads = static_cast<int>(graphs.size());
   const int nCols = std::min(4, std::max(1, nPads));
   const int nRows = (nPads + nCols - 1) / nCols;
-  TCanvas canvas("c_msp_summary", "MSP summary", 600 * nCols, 500 * nRows);
+  TCanvas canvas("c_dthgem_summary", "Double-THGEM summary", 600 * nCols, 500 * nRows);
   canvas.Divide(nCols, nRows);
   for (int i = 0; i < nPads; ++i) {
     canvas.cd(i + 1);
@@ -2506,7 +2506,7 @@ json PlateGeomToJson(const PlateGeom& p) {
   };
 }
 
-json ConfigToJson(const Config& cfg, const MspGeom& g) {
+json ConfigToJson(const Config& cfg, const DthgemGeom& g) {
   json jSrc = {{"energy_keV", cfg.source.energyKeV}};
   jSrc["source_distances_mm"] = cfg.source.fixedDistMm.has_value()
                                      ? json(*cfg.source.fixedDistMm) : json(nullptr);
@@ -2679,7 +2679,7 @@ int main(int argc, char* argv[]) {
     for (const auto& id : *cfg.readout.electrodes)
       elecList += (elecList.empty() ? "" : ", ") + id;
 
-    std::cout << "MSP Garfield++ simulation (double THGEM + wire cathode)\n"
+    std::cout << "Double-THGEM Garfield++ simulation (two THGEMs + wire cathode)\n"
               << "  config  : " << opts.configPath << "\n"
               << "  output  : " << runDir << "\n"
               << "  cell    : pitch " << gc.holePitchUm << " um, "
@@ -2733,12 +2733,12 @@ int main(int argc, char* argv[]) {
     SetupGas(gas, cfg.gas, cfg.simulation.enableIonDrift && !fieldOnly);
     std::cout << "  [timing] gas setup: " << FormatNumber(secsSince(tGas), 1) << " s\n";
 
-    // MSP cell + transport field.  neBEM solves the real field; it is sampled
+    // Detector cell + transport field.  neBEM solves the real field; it is sampled
     // once onto a ComponentGrid (fast trilinear interpolation during the
     // avalanche — direct neBEM lookups are ~10^3x too slow) and cached by
     // geometry/fields so repeat runs skip the solve entirely.
-    MspDetector detector(cfg.geometry, cfg.fields, gas);
-    const MspGeom& g = detector.Geom();
+    DthgemDetector detector(cfg.geometry, cfg.fields, gas);
+    const DthgemGeom& g = detector.Geom();
     std::cout << "\n  Electrode potentials: V_wire=" << FormatNumber(g.vWire, 1)
               << " V, V_1top=" << FormatNumber(g.p1.vTop, 1)
               << " V, V_1bot=" << FormatNumber(g.p1.vBot, 1)
@@ -2830,7 +2830,7 @@ int main(int argc, char* argv[]) {
       std::cout << (haveField
         ? "\nTransport field was cached but an electrode weighting field is not — "
           "solving neBEM once to build it...\n"
-        : "\nSolving the MSP field with neBEM and sampling the transport grid "
+        : "\nSolving the field with neBEM and sampling the transport grid "
           "(one-time; cached)...\n");
       auto tSolve = Clock::now();
       if (!detector.Initialise())
@@ -2901,7 +2901,7 @@ int main(int argc, char* argv[]) {
     SetupSensor(sensor, grid, wgrids, ids, g, cfg.simulation, gc.gridNz);
 
     // ROOT output.
-    TFile rootFile((runDir / "msp_sim.root").string().c_str(), "RECREATE");
+    TFile rootFile((runDir / "dthgem_sim.root").string().c_str(), "RECREATE");
     if (rootFile.IsZombie())
       throw std::runtime_error("Failed to create ROOT file in " + runDir.string());
 
@@ -2960,7 +2960,7 @@ int main(int argc, char* argv[]) {
       }
     }
 
-    WriteSummaryGraphs(allSummaries, summaryDir, runDir / "summary" / "msp_summary.png");
+    WriteSummaryGraphs(allSummaries, summaryDir, runDir / "summary" / "dthgem_summary.png");
     rootFile.Write();
     rootFile.Close();
 
