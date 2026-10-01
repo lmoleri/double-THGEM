@@ -310,6 +310,20 @@ The organising idea is that **the electrode set is data**. `ELECTRODE_IDS`, `ELE
 Plots, Waveforms, Integrals and Weighting Field tabs all lay themselves out from the run's own
 electrode list rather than from a fixed set of three.
 
+The **Geometry** and **3D Tracks** tabs share one drawing kit, `_GeoView`: the wireframe drawers
+(`draw_plate`, `draw_wire_y`, `draw_cylinder`, `draw_plane_z`, `draw_cell_box`,
+`draw_copy_footprints`), the cut-plane logic (truncate / arc-restrict / cull), the track clipper and
+a primitive budget. It was ported from the sibling `THGEM_mesh` project. Making the view cube an
+object rather than a set of closures also removed a real bug: the closures read the view centre from
+locals named `px/py/pz`, which `_update_track_plot` rebinds further down to the primary track's
+coordinate arrays.
+
+`_GeoView.estimate_objects` projects a draw's primitive count *before* drawing, so
+`_geo_pick_detail` can walk `_GEO_REDUCTION_LADDER` and pick a detail rung that fits
+`_GEO_OBJECT_BUDGET`. The reduction is always reported — in the Qt status label, the canvas
+annotation and the log — because silently drawing something other than what was configured is worse
+than drawing less.
+
 Two canvas rules, both learned the hard way in the sibling projects:
 
 - `_ensure_canvas` connects `Closed()` to a `TPyDispatcher` that nulls the attribute.

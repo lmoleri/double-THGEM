@@ -928,6 +928,9 @@ struct PlateGeom {
   // one plate.
   double pitchCm   = 0.;
   double latShiftCm = 0.;
+  // The hole polygon neBEM meshes, echoed so a drawing can show what was solved
+  // rather than an idealised circle.
+  int    sectors   = 4;
 };
 
 // Computed cell dimensions [cm] and derived electrode potentials [V].
@@ -1132,7 +1135,7 @@ class DthgemDetector {
     o.dTransferCm = g.transferGapMm * 0.1;
     o.dIndCm      = g.anodeEnabled ? g.inductionGapMm * 0.1 : 0.;
 
-    auto fillPlate = [&o](const PlateConfig& c) {
+    auto fillPlate = [&o, &g](const PlateConfig& c) {
       PlateGeom p;
       p.rHoleCm   = c.holeDiameterUm * 0.5e-4;
       p.rCuCm     = p.rHoleCm + c.rimUm * 1.e-4;
@@ -1144,6 +1147,7 @@ class DthgemDetector {
       p.zDielHalf = p.tDielCm / 2.0;
       p.pitchCm   = o.pitchCm;
       p.latShiftCm = o.latShiftCm;
+      p.sectors   = g.holeSectors;
       return p;
     };
     o.p1 = fillPlate(g.thgem1);
@@ -2493,6 +2497,7 @@ json PlateToJson(const PlateConfig& p) {
 
 json PlateGeomToJson(const PlateGeom& p) {
   return {
+    {"sectors",         p.sectors},
     {"z_cen_cm",        p.zCen},
     {"z_top_cu_top_cm", p.zTopCuTop},
     {"z_bot_cu_bot_cm", p.zBotCuBot},
@@ -2574,6 +2579,7 @@ json ConfigToJson(const Config& cfg, const DthgemGeom& g) {
       {"lattice_shift_cm", g.latShiftCm},
       {"hole_x_thgem1_cm", holeX1},
       {"hole_x_thgem2_cm", holeX2},
+      {"wire_x_cm",    std::vector<double>{0.0}},   // one wire per cell, at the cell centre
       {"thgem1",       PlateGeomToJson(g.p1)},
       {"thgem2",       PlateGeomToJson(g.p2)}
     }},

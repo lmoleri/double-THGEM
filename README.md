@@ -213,6 +213,15 @@ same binary against the same JSON schema.
 
 - **Plots / Waveforms / Integrals** lay out one panel per read-out electrode, following the run's own
   electrode list rather than a fixed set.
+- **Geometry** draws the resolved stack as a 3D wireframe, read from a run's `run_config.json`
+  alone — no transported events and no ROOT file, so any earlier run is inspectable without
+  re-solving. *Load run …* opens any results directory. The **one cell that was actually solved** is
+  drawn heavy and magenta; the rest are the tiling neBEM applies, dotted and grey, so you can see how
+  the two plates' lattices line up. Holes are drawn as the polygon `hole_sectors` meshes, not as
+  smooth circles. A cut plane (x/y/z, with *Flip side*) slices the wireframe, and an annotation
+  column lists every z plane, every potential, each gap's field recomputed as |ΔV|/Δz, both hole
+  lattices and the transport-grid node budget. Raising **Cells** past what the primitive budget
+  allows degrades the drawing one documented rung at a time and says so rather than hanging.
 - **E-Field** draws the x–z slice (across the wires) *and* the y–z slice (along one). Unlike a
   single-plate cell the two are not equivalent — the wires break the x/y symmetry. Both plates'
   copper and hole walls, the cathode wires and the anode are overlaid, and a **Cells** spinbox tiles
